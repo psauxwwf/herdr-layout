@@ -71,6 +71,11 @@ func run(args []string) error {
 		mode = layout.Spiral
 	}
 	if args[0] == "new-pane" {
+		ordered := layout.Order(mode, snapshot.Panes)
+		ids := make([]string, 0, len(ordered)+1)
+		for _, existing := range ordered {
+			ids = append(ids, existing.ID)
+		}
 		direction := "right"
 		if mode == layout.Rows || (mode == layout.Spiral && len(snapshot.Panes)%2 == 0) {
 			direction = "down"
@@ -79,11 +84,12 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
+		ids = append(ids, pane)
 		snapshot, err = layout.SnapshotFor(client, ctx)
 		if err != nil {
 			return fmt.Errorf("created pane %s; cannot inspect layout: %w", pane, err)
 		}
-		if err := layout.Apply(client, snapshot, ctx.PaneID, mode); err != nil {
+		if err := layout.ApplyOrdered(client, snapshot, ids, mode); err != nil {
 			return fmt.Errorf("created pane %s; %w", pane, err)
 		}
 		return client.Focus(pane)

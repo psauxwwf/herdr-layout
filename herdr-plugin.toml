@@ -1,6 +1,6 @@
 id = "herdr-layout"
 name = "Pane Layout"
-version = "0.0.1"
+version = "0.0.2"
 min_herdr_version = "0.9.5"
 description = "Cycle pane layouts and create panes in the current layout"
 platforms = ["linux"]

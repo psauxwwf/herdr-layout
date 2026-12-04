@@ -13,11 +13,13 @@ herdr plugin install psauxwwf/herdr-layout
 ```
 
 Herdr checks out the plugin and runs `scripts/install-release.sh`, which
-downloads the pinned `v0.0.1` release, verifies its SHA-256 checksum, and
+downloads the pinned `v0.0.2` release, verifies its SHA-256 checksum, and
 installs the binary into the plugin directory.
 
-The existing `v0.0.1` Git tag contains the Go build step; install from the
-default branch after the release installer changes are published.
+The existing `v0.0.2` Git tag points to an installer pinned to `v0.0.1`; install
+from the default branch after the installer changes are published. The
+`v0.0.2` binary includes the pane-order fix, but its tag predates that source
+change.
 
 If a local copy is already linked, unlink it first with
 `herdr plugin unlink herdr-layout`.
@@ -59,7 +61,9 @@ set `[ui.toast] delivery = "herdr"`.
 
 Each tab starts with **spiral** selected. The cycle is spiral, columns, rows,
 grid. Switching keeps the current pane first; new panes use the selected
-layout and receive focus. The selected layout is stored per tab and Herdr
+layout, are added after existing panes, and receive focus. Existing panes keep
+their relative order, although their sizes can change to fit the layout. The
+selected layout is stored per tab and Herdr
 socket under `${XDG_CACHE_HOME:-~/.cache}/herdr-layout`. Unzoom a pane before
 changing its layout. If a move fails, the plugin attempts to return staged
 panes; any panes still in a temporary tab are identified in the plugin log.
@@ -80,4 +84,5 @@ VERSION=<tag>` packages that binary and publishes a GitHub release. After
 publishing a new release, update `version` and `checksum` in
 `scripts/install-release.sh` and the version in `herdr-plugin.toml`, then
 commit and push those changes. Installation from a Git ref uses the installer
-at that ref; the `v0.0.1` tag contains the old Go build step.
+at that ref; the `v0.0.1` tag contains the old Go build step and `v0.0.2` pins
+the `v0.0.1` binary.

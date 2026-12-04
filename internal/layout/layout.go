@@ -69,11 +69,8 @@ type Move struct {
 	Ratio     float64
 }
 
-// Plan starts with the invoking pane and preserves the old config's ordering.
-func Plan(mode Mode, anchor string, panes []Pane) ([]Move, error) {
-	if len(panes) == 0 || anchor == "" {
-		return nil, errors.New("missing panes or anchor")
-	}
+// Order returns the visual order before the layout is changed.
+func Order(mode Mode, panes []Pane) []Pane {
 	ordered := append([]Pane(nil), panes...)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		a, b := ordered[i].Rect, ordered[j].Rect
@@ -85,6 +82,15 @@ func Plan(mode Mode, anchor string, panes []Pane) ([]Move, error) {
 		}
 		return a.X < b.X
 	})
+	return ordered
+}
+
+// Plan starts with the invoking pane when explicitly switching layouts.
+func Plan(mode Mode, anchor string, panes []Pane) ([]Move, error) {
+	if len(panes) == 0 || anchor == "" {
+		return nil, errors.New("missing panes or anchor")
+	}
+	ordered := Order(mode, panes)
 	ids := []string{anchor}
 	found := false
 	for _, pane := range ordered {
@@ -96,6 +102,13 @@ func Plan(mode Mode, anchor string, panes []Pane) ([]Move, error) {
 	}
 	if !found {
 		return nil, errors.New("invoking pane is no longer in the tab")
+	}
+	return planOrdered(mode, ids)
+}
+
+func planOrdered(mode Mode, ids []string) ([]Move, error) {
+	if len(ids) == 0 {
+		return nil, errors.New("missing panes")
 	}
 	var result []Move
 	add := func(pane, target, direction string, ratio float64) {
@@ -161,8 +174,24 @@ func SnapshotFor(api API, ctx Context) (Snapshot, error) {
 // No pane is ever closed, including on errors.
 func Apply(api API, snapshot Snapshot, anchor string, mode Mode) error {
 	plan, err := Plan(mode, anchor, snapshot.Panes)
-	if err != nil || len(plan) == 0 {
+	if err != nil {
 		return err
+	}
+	return applyPlan(api, snapshot, anchor, mode, plan)
+}
+
+// ApplyOrdered preserves the caller-provided order, including the new pane.
+func ApplyOrdered(api API, snapshot Snapshot, ids []string, mode Mode) error {
+	plan, err := planOrdered(mode, ids)
+	if err != nil {
+		return err
+	}
+	return applyPlan(api, snapshot, ids[0], mode, plan)
+}
+
+func applyPlan(api API, snapshot Snapshot, anchor string, mode Mode, plan []Move) error {
+	if len(plan) == 0 {
+		return nil
 	}
 	stage, _, err := api.MoveNewTab(plan[0].Pane)
 	if err != nil {

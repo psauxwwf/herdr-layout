@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -44,10 +46,13 @@ func TestIsolatedHerdrLayouts(t *testing.T) {
 		env = append(env, value)
 	}
 	env = append(env, "HOME="+home, "XDG_CONFIG_HOME="+config, "XDG_CACHE_HOME="+cache, "HERDR_CONFIG_PATH="+configFile)
-	binary := filepath.Join(base, "herdr-layout")
-	build := exec.Command("go", "build", "-o", binary, ".")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v: %s", err, out)
+	binary := os.Getenv("HERDR_LAYOUT_TEST_BINARY")
+	if binary == "" {
+		binary = filepath.Join(base, "herdr-layout")
+		build := exec.Command("go", "build", "-o", binary, ".")
+		if out, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("build: %v: %s", err, out)
+		}
 	}
 	cli := func(args ...string) ([]byte, error) {
 		cmd := exec.Command("herdr", append([]string{"--session", "test"}, args...)...)
@@ -117,8 +122,24 @@ func TestIsolatedHerdrLayouts(t *testing.T) {
 		}
 	}
 	for i := 0; i < 3; i++ {
+		before, err := client.Layout(ctx.PaneID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		previous := paneOrder("spiral", before)
 		run("new-pane")
+		snapshot, err := client.Layout(ctx.PaneID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := append(previous, snapshot.Focused)
+		if got := paneOrder("spiral", snapshot); !reflect.DeepEqual(got, want) {
+			t.Fatalf("spiral creation %d moved existing panes: before %v, after %v, want %v", i+1, previous, got, want)
+		}
+		ctx.PaneID = snapshot.Focused
+		contextJSON, _ = json.Marshal(ctx)
 	}
+	t.Log("successive spiral splits preserve the first pane while focusing each new pane")
 	initial, err := client.Layout(ctx.PaneID)
 	if err != nil || len(initial.Panes) != 4 {
 		t.Fatalf("initial layout: %+v: %v", initial, err)
@@ -144,6 +165,10 @@ func TestIsolatedHerdrLayouts(t *testing.T) {
 		}
 		checkGeometry(t, mode, snapshot)
 		t.Logf("%s: preserved %d pane IDs", mode, len(snapshot.Panes))
+		beforeOrder := paneOrder(mode, snapshot)
+		focusedContext := ctx
+		focusedContext.PaneID = beforeOrder[len(beforeOrder)-1]
+		contextJSON, _ = json.Marshal(focusedContext)
 		run("new-pane")
 		added, err := client.Layout(ctx.PaneID)
 		if err != nil || len(added.Panes) != 5 {
@@ -153,6 +178,11 @@ func TestIsolatedHerdrLayouts(t *testing.T) {
 		if ids[added.Focused] || added.Focused == "" {
 			t.Fatalf("%s: new pane was not focused: %s", mode, added.Focused)
 		}
+		wantOrder := append(beforeOrder, added.Focused)
+		if got := paneOrder(mode, added); !reflect.DeepEqual(got, wantOrder) {
+			t.Fatalf("%s: pane order changed: before %v, after %v, want %v", mode, beforeOrder, got, wantOrder)
+		}
+		contextJSON, _ = json.Marshal(ctx)
 		if out, err := cli("pane", "close", added.Focused); err != nil {
 			t.Fatalf("close test pane: %v: %s", err, out)
 		}
@@ -245,6 +275,25 @@ func TestIsolatedHerdrLayouts(t *testing.T) {
 	checkGeometry(t, "spiral", afterAction)
 	t.Log("new tab defaults to spiral; switching it leaves first tab unchanged")
 	t.Log(fmt.Sprintf("cycle and creation succeeded in isolated %s", ctx.TabID))
+}
+
+func paneOrder(mode string, snapshot layout.Snapshot) []string {
+	panes := append([]layout.Pane(nil), snapshot.Panes...)
+	sort.Slice(panes, func(i, j int) bool {
+		a, b := panes[i].Rect, panes[j].Rect
+		if mode == "columns" && a.X != b.X {
+			return a.X < b.X
+		}
+		if a.Y != b.Y {
+			return a.Y < b.Y
+		}
+		return a.X < b.X
+	})
+	var result []string
+	for _, pane := range panes {
+		result = append(result, pane.ID)
+	}
+	return result
 }
 
 func checkGeometry(t *testing.T, mode string, snapshot layout.Snapshot) {
