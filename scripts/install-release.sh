@@ -2,8 +2,8 @@
 set -eu
 
 # Keep the release tag and checksum in sync with the published GitHub asset.
-version=v0.0.3
-checksum=2eda000ce5fb8fb59e94ba0ab9a4f31720abce05ef88f9b19a3a978baf78d9a1
+version=v0.0.4
+checksum=1c0c7723aa750bd8ea848bd31d58a4f2b667149d8c1e7e101a2f6433651ae865
 asset=herdr-layout_linux_amd64.tar.gz
 url="https://github.com/psauxwwf/herdr-layout/releases/download/$version/$asset"
 
