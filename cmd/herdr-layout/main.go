@@ -1,0 +1,113 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"syscall"
+
+	"herdr-layout/internal/herdr"
+	"herdr-layout/internal/layout"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "herdr-layout:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) != 1 || (args[0] != "next" && args[0] != "previous" && args[0] != "new-pane") {
+		return errors.New("usage: herdr-layout next|previous|new-pane")
+	}
+	socket := os.Getenv("HERDR_SOCKET_PATH")
+	if socket == "" {
+		return errors.New("HERDR_SOCKET_PATH is required")
+	}
+	var ctx layout.Context
+	if err := json.Unmarshal([]byte(os.Getenv("HERDR_PLUGIN_CONTEXT_JSON")), &ctx); err != nil {
+		return errors.New("invalid plugin action context")
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return err
+	}
+	hash := sha256.Sum256([]byte(socket))
+	dir := filepath.Join(cache, "herdr-layout", hex.EncodeToString(hash[:16]))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	lock, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+	path := filepath.Join(dir, "state.json")
+	states := map[string]layout.Mode{}
+	data, err := os.ReadFile(path)
+	if err == nil {
+		if err := json.Unmarshal(data, &states); err != nil || states == nil {
+			return errors.New("invalid layout state")
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	client := herdr.Client{Socket: socket}
+	snapshot, err := layout.SnapshotFor(client, ctx)
+	if err != nil {
+		return err
+	}
+	mode := states[ctx.TabID]
+	if mode == "" {
+		mode = layout.Spiral
+	}
+	if args[0] == "new-pane" {
+		direction := "right"
+		if mode == layout.Rows || (mode == layout.Spiral && len(snapshot.Panes)%2 == 0) {
+			direction = "down"
+		}
+		pane, err := client.Split(ctx.PaneID, direction, ctx.CWD)
+		if err != nil {
+			return err
+		}
+		snapshot, err = layout.SnapshotFor(client, ctx)
+		if err != nil {
+			return fmt.Errorf("created pane %s; cannot inspect layout: %w", pane, err)
+		}
+		if err := layout.Apply(client, snapshot, ctx.PaneID, mode); err != nil {
+			return fmt.Errorf("created pane %s; %w", pane, err)
+		}
+		return client.Focus(pane)
+	}
+	step := 1
+	if args[0] == "previous" {
+		step = -1
+	}
+	mode = layout.Next(mode, step)
+	if err := layout.Apply(client, snapshot, ctx.PaneID, mode); err != nil {
+		return err
+	}
+	states[ctx.TabID] = mode
+	data, err = json.Marshal(states)
+	if err != nil {
+		return err
+	}
+	tmp := filepath.Join(dir, "state.tmp")
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	// Layout succeeds even when no UI client is connected to receive the toast.
+	return client.Notify("Layout: " + string(mode))
+}

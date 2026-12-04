@@ -1,0 +1,27 @@
+id = "herdr-layout"
+name = "Pane Layout"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+description = "Cycle pane layouts and create panes in the current layout"
+platforms = ["linux"]
+
+[[build]]
+command = ["go", "build", "-trimpath", "-o", "bin/herdr-layout", "./cmd/herdr-layout"]
+
+[[actions]]
+id = "next"
+title = "Next pane layout"
+contexts = ["pane"]
+command = ["./bin/herdr-layout", "next"]
+
+[[actions]]
+id = "previous"
+title = "Previous pane layout"
+contexts = ["pane"]
+command = ["./bin/herdr-layout", "previous"]
+
+[[actions]]
+id = "new-pane"
+title = "Create pane in current layout"
+contexts = ["pane"]
+command = ["./bin/herdr-layout", "new-pane"]
