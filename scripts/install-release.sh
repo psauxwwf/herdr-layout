@@ -1,16 +1,12 @@
 #!/bin/sh
 set -eu
 
-# Fill in the published release tag and its SHA-256 before enabling this installer.
+# Keep the release tag and checksum in sync with the published GitHub asset.
 version=v0.0.1
-checksum=
+checksum=3180508a36db3a1eed5be0b4554ec1aaff388766f179f6b2cdb82830dcdc4cb2
 asset=herdr-layout_linux_amd64.tar.gz
 url="https://github.com/psauxwwf/herdr-layout/releases/download/$version/$asset"
 
-if [ -z "$checksum" ]; then
-	echo "herdr-layout: release checksum is not configured" >&2
-	exit 1
-fi
 if [ "$(uname -s)" != Linux ]; then
 	echo "herdr-layout: release installation supports Linux only" >&2
 	exit 1

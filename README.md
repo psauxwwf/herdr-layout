@@ -3,6 +3,25 @@
 A Herdr plugin for cycling pane layouts and creating panes in the selected
 layout. It preserves running pane processes when rearranging them.
 
+## Install from GitHub
+
+The published binary supports **Linux amd64**. Installation requires Herdr
+0.9.5 or newer, Git, curl, tar, and sha256sum; Go is not needed.
+
+```sh
+herdr plugin install psauxwwf/herdr-layout
+```
+
+Herdr checks out the plugin and runs `scripts/install-release.sh`, which
+downloads the pinned `v0.0.1` release, verifies its SHA-256 checksum, and
+installs the binary into the plugin directory.
+
+The existing `v0.0.1` Git tag contains the Go build step; install from the
+default branch after the release installer changes are published.
+
+If a local copy is already linked, unlink it first with
+`herdr plugin unlink herdr-layout`.
+
 ## Build and link locally
 
 ```sh
@@ -56,9 +75,9 @@ HERDR_LAYOUT_INTEGRATION=1 go test -v -run '^TestIsolatedHerdrLayouts$' ./cmd/he
 
 The integration test starts a separate Herdr server in `/tmp/opencode`.
 
-`task build-linux` produces a static Linux amd64 binary. After committing and
-pushing the source, `task release VERSION=v0.0.1` packages that binary and
-publishes the first GitHub release. Then set the published tag and SHA-256 in
-`scripts/install-release.sh` and switch `[[build]]` in `herdr-plugin.toml` to
-`["sh", "scripts/install-release.sh"]`, as in `herdr-auto-title`. Until then,
-GitHub installation builds from source and requires Go.
+`task build-linux` produces a static Linux amd64 binary. `task release
+VERSION=<tag>` packages that binary and publishes a GitHub release. After
+publishing a new release, update `version` and `checksum` in
+`scripts/install-release.sh` and the version in `herdr-plugin.toml`, then
+commit and push those changes. Installation from a Git ref uses the installer
+at that ref; the `v0.0.1` tag contains the old Go build step.

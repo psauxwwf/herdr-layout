@@ -1,12 +1,12 @@
 id = "herdr-layout"
 name = "Pane Layout"
-version = "0.1.0"
+version = "0.0.1"
 min_herdr_version = "0.9.5"
 description = "Cycle pane layouts and create panes in the current layout"
 platforms = ["linux"]
 
 [[build]]
-command = ["go", "build", "-trimpath", "-o", "bin/herdr-layout", "./cmd/herdr-layout"]
+command = ["sh", "scripts/install-release.sh"]
 
 [[actions]]
 id = "next"
