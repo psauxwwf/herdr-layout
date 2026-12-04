@@ -22,8 +22,8 @@ func main() {
 }
 
 func run(args []string) error {
-	if len(args) != 1 || (args[0] != "next" && args[0] != "previous" && args[0] != "new-pane") {
-		return errors.New("usage: herdr-layout next|previous|new-pane")
+	if len(args) != 1 || (args[0] != "next" && args[0] != "previous" && args[0] != "new-pane" && args[0] != "close-pane") {
+		return errors.New("usage: herdr-layout next|previous|new-pane|close-pane")
 	}
 	socket := os.Getenv("HERDR_SOCKET_PATH")
 	if socket == "" {
@@ -62,13 +62,48 @@ func run(args []string) error {
 		return err
 	}
 	client := herdr.Client{Socket: socket}
-	snapshot, err := layout.SnapshotFor(client, ctx)
+	var snapshot layout.Snapshot
+	if args[0] == "close-pane" {
+		snapshot, err = layout.SnapshotForClose(client, ctx)
+	} else {
+		snapshot, err = layout.SnapshotFor(client, ctx)
+	}
 	if err != nil {
 		return err
 	}
 	mode := states[ctx.TabID]
 	if mode == "" {
 		mode = layout.Spiral
+	}
+	if args[0] == "close-pane" {
+		ordered := layout.Order(mode, snapshot.Panes)
+		ids := make([]string, 0, len(ordered))
+		for _, existing := range ordered {
+			if existing.ID != ctx.PaneID {
+				ids = append(ids, existing.ID)
+			}
+		}
+		if err := client.Close(ctx.PaneID); err != nil {
+			return err
+		}
+		defer client.RefreshTitles()
+		if len(ids) < 2 {
+			return nil
+		}
+		remaining, err := client.Layout(ids[0])
+		if err != nil {
+			return fmt.Errorf("pane closed; cannot inspect remaining layout: %w", err)
+		}
+		if remaining.TabID != ctx.TabID || remaining.WorkspaceID != ctx.WorkspaceID {
+			return errors.New("pane closed; remaining panes changed tabs")
+		}
+		if remaining.Zoomed {
+			return errors.New("pane closed; unzoom to restore the layout")
+		}
+		if err := layout.ApplyOrdered(client, remaining, ids, mode); err != nil {
+			return fmt.Errorf("pane closed; cannot restore layout: %w", err)
+		}
+		return nil
 	}
 	if args[0] == "new-pane" {
 		ordered := layout.Order(mode, snapshot.Panes)

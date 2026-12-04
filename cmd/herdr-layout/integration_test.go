@@ -182,11 +182,20 @@ func TestIsolatedHerdrLayouts(t *testing.T) {
 		if got := paneOrder(mode, added); !reflect.DeepEqual(got, wantOrder) {
 			t.Fatalf("%s: pane order changed: before %v, after %v, want %v", mode, beforeOrder, got, wantOrder)
 		}
+		closeContext := ctx
+		closeContext.PaneID = added.Focused
+		contextJSON, _ = json.Marshal(closeContext)
+		run("close-pane")
 		contextJSON, _ = json.Marshal(ctx)
-		if out, err := cli("pane", "close", added.Focused); err != nil {
-			t.Fatalf("close test pane: %v: %s", err, out)
+		after, err := client.Layout(ctx.PaneID)
+		if err != nil || len(after.Panes) != len(ids) {
+			t.Fatalf("%s after close: %+v %v", mode, after, err)
 		}
-		t.Logf("%s: new pane matched layout and was focused", mode)
+		checkGeometry(t, mode, after)
+		if got := paneOrder(mode, after); !reflect.DeepEqual(got, beforeOrder) {
+			t.Fatalf("%s: remaining pane order changed: got %v, want %v", mode, got, beforeOrder)
+		}
+		t.Logf("%s: creation and close preserved layout and pane order", mode)
 	}
 	// Exercise the plugin host and its injected context, not just the binary.
 	root, err := filepath.Abs("../..")
@@ -211,6 +220,26 @@ func TestIsolatedHerdrLayouts(t *testing.T) {
 	}
 	if out, err := cli("plugin", "link", pluginRoot); err != nil {
 		t.Fatalf("plugin link: %v: %s", err, out)
+	}
+	titleRoot := filepath.Join(base, "title-plugin")
+	if err := os.MkdirAll(titleRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	titleManifest := `id = "herdr-auto-title"
+name = "Test Auto Title"
+version = "0.0.1"
+min_herdr_version = "0.9.5"
+[[actions]]
+id = "refresh"
+title = "Refresh"
+contexts = ["workspace"]
+command = ["sh", "-c", "touch $HOME/title-refreshed"]
+`
+	if err := os.WriteFile(filepath.Join(titleRoot, "herdr-plugin.toml"), []byte(titleManifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := cli("plugin", "link", titleRoot); err != nil {
+		t.Fatalf("title plugin link: %v: %s", err, out)
 	}
 	if err := client.Focus(ctx.PaneID); err != nil {
 		t.Fatal(err)
@@ -274,7 +303,127 @@ func TestIsolatedHerdrLayouts(t *testing.T) {
 	}
 	checkGeometry(t, "spiral", afterAction)
 	t.Log("new tab defaults to spiral; switching it leaves first tab unchanged")
+	for modeIndex, mode := range []string{"spiral", "columns", "rows", "grid"} {
+		for _, index := range []int{0, 2, 4} {
+			out, err := cli("tab", "create", "--workspace", ctx.WorkspaceID, "--no-focus")
+			if err != nil {
+				t.Fatalf("create close-test tab: %v: %s", err, out)
+			}
+			var tab struct {
+				Result struct {
+					Tab struct {
+						ID string `json:"tab_id"`
+					} `json:"tab"`
+					Pane struct {
+						ID string `json:"pane_id"`
+					} `json:"root_pane"`
+				} `json:"result"`
+			}
+			if err := json.Unmarshal(out, &tab); err != nil {
+				t.Fatal(err)
+			}
+			testCtx := layout.Context{PaneID: tab.Result.Pane.ID, TabID: tab.Result.Tab.ID, WorkspaceID: ctx.WorkspaceID, CWD: home}
+			contextJSON, _ = json.Marshal(testCtx)
+			for i := 0; i < 4; i++ {
+				run("new-pane")
+			}
+			for i := 0; i < modeIndex; i++ {
+				run("next")
+			}
+			before, err := client.Layout(testCtx.PaneID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			beforeOrder := paneOrder(mode, before)
+			closing := beforeOrder[index]
+			want := append(append([]string{}, beforeOrder[:index]...), beforeOrder[index+1:]...)
+			testCtx.PaneID = closing
+			contextJSON, _ = json.Marshal(testCtx)
+			run("close-pane")
+			after, err := client.Layout(want[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkGeometry(t, mode, after)
+			if got := paneOrder(mode, after); !reflect.DeepEqual(got, want) {
+				t.Fatalf("%s close index %d: got %v, want %v", mode, index, got, want)
+			}
+		}
+		t.Logf("%s: first, middle and last pane close preserve layout and order", mode)
+	}
+	deadline = time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(filepath.Join(home, "title-refreshed")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("closing a pane did not invoke Auto Title refresh")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Log("close invokes Auto Title refresh")
+	secondSnapshot, err = client.Layout(secondCtx.PaneID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zoomOrder := paneOrder("grid", secondSnapshot)
+	zoomPane := zoomOrder[1]
+	if out, err := cli("pane", "zoom", zoomPane, "--on"); err != nil {
+		t.Fatalf("zoom test pane: %v: %s", err, out)
+	}
+	testZoomCtx := secondCtx
+	testZoomCtx.PaneID = zoomPane
+	contextJSON, _ = json.Marshal(testZoomCtx)
+	run("close-pane")
+	afterZoom, err := client.Layout(zoomOrder[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantZoom := append(append([]string{}, zoomOrder[:1]...), zoomOrder[2:]...)
+	if got := paneOrder("grid", afterZoom); !reflect.DeepEqual(got, wantZoom) {
+		t.Fatalf("closing zoomed pane changed order: got %v, want %v", got, wantZoom)
+	}
+	if afterZoom.Zoomed || len(paneRows(afterZoom)) != 1 {
+		t.Fatalf("closing zoomed pane did not restore three-pane grid: %+v", afterZoom)
+	}
+	t.Log("closing a zoomed pane restored the grid")
+	out, err = cli("tab", "create", "--workspace", ctx.WorkspaceID, "--focus")
+	if err != nil {
+		t.Fatalf("create last-pane test tab: %v: %s", err, out)
+	}
+	var single struct {
+		Result struct {
+			Pane struct {
+				ID string `json:"pane_id"`
+			} `json:"root_pane"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(out, &single); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := cli("plugin", "action", "invoke", "herdr-layout.close-pane"); err != nil {
+		t.Fatalf("invoke close action: %v: %s", err, out)
+	}
+	deadline = time.Now().Add(10 * time.Second)
+	for {
+		if _, err := client.Layout(single.Result.Pane.ID); err != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("plugin close action did not close last pane")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Log("plugin host close action closed the last pane")
 	t.Log(fmt.Sprintf("cycle and creation succeeded in isolated %s", ctx.TabID))
+}
+
+func paneRows(snapshot layout.Snapshot) map[int]bool {
+	rows := map[int]bool{}
+	for _, pane := range snapshot.Panes {
+		rows[pane.Rect.Y] = true
+	}
+	return rows
 }
 
 func paneOrder(mode string, snapshot layout.Snapshot) []string {

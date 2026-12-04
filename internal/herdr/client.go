@@ -120,6 +120,17 @@ func (c Client) Focus(pane string) error {
 	return c.call("pane.focus", map[string]any{"pane_id": pane}, nil)
 }
 
+func (c Client) Close(pane string) error {
+	return c.call("pane.close", map[string]any{"pane_id": pane}, nil)
+}
+
+// Auto Title is optional; it handles tab numbering independently.
+func (c Client) RefreshTitles() error {
+	return c.call("plugin.action.invoke", map[string]any{
+		"plugin_id": "herdr-auto-title", "action_id": "refresh",
+	}, nil)
+}
+
 func (c Client) Notify(title string) error {
 	return c.call("notification.show", map[string]any{"title": title, "sound": "none"}, nil)
 }

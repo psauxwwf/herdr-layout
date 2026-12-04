@@ -25,3 +25,9 @@ id = "new-pane"
 title = "Create pane in current layout"
 contexts = ["pane"]
 command = ["./bin/herdr-layout", "new-pane"]
+
+[[actions]]
+id = "close-pane"
+title = "Close pane and preserve layout"
+contexts = ["pane"]
+command = ["./bin/herdr-layout", "close-pane"]

@@ -54,6 +54,12 @@ key = "ctrl+alt+enter"
 type = "plugin_action"
 command = "herdr-layout.new-pane"
 description = "new pane in current layout"
+
+[[keys.command]]
+key = "ctrl+alt+w"
+type = "plugin_action"
+command = "herdr-layout.close-pane"
+description = "close pane and preserve layout"
 ```
 
 Reload with `herdr server reload-config`. To show the layout notification,
@@ -63,10 +69,13 @@ Each tab starts with **spiral** selected. The cycle is spiral, columns, rows,
 grid. Switching keeps the current pane first; new panes use the selected
 layout, are added after existing panes, and receive focus. Existing panes keep
 their relative order, although their sizes can change to fit the layout. The
-selected layout is stored per tab and Herdr
-socket under `${XDG_CACHE_HOME:-~/.cache}/herdr-layout`. Unzoom a pane before
-changing its layout. If a move fails, the plugin attempts to return staged
-panes; any panes still in a temporary tab are identified in the plugin log.
+`close-pane` action also reapplies the layout while keeping the remaining pane
+order, and asks Auto Title to refresh tab names if it is installed. Other
+ways of closing a pane do not trigger this action. The selected layout is
+stored per tab and Herdr socket under `${XDG_CACHE_HOME:-~/.cache}/herdr-layout`.
+Unzoom a pane before changing its layout. If a move fails, the plugin attempts
+to return staged panes; any panes still in a temporary tab are identified in
+the plugin log.
 
 ## Development
 

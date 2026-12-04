@@ -154,6 +154,15 @@ func planOrdered(mode Mode, ids []string) ([]Move, error) {
 }
 
 func SnapshotFor(api API, ctx Context) (Snapshot, error) {
+	return snapshotFor(api, ctx, false)
+}
+
+// Closing a zoomed pane must remain possible.
+func SnapshotForClose(api API, ctx Context) (Snapshot, error) {
+	return snapshotFor(api, ctx, true)
+}
+
+func snapshotFor(api API, ctx Context, allowZoom bool) (Snapshot, error) {
 	if ctx.PaneID == "" || ctx.TabID == "" || ctx.WorkspaceID == "" {
 		return Snapshot{}, errors.New("incomplete action context")
 	}
@@ -164,7 +173,7 @@ func SnapshotFor(api API, ctx Context) (Snapshot, error) {
 	if snapshot.TabID != ctx.TabID || snapshot.WorkspaceID != ctx.WorkspaceID {
 		return snapshot, errors.New("pane changed since action was invoked")
 	}
-	if snapshot.Zoomed {
+	if snapshot.Zoomed && !allowZoom {
 		return snapshot, errors.New("unzoom the pane before changing layouts")
 	}
 	return snapshot, nil
