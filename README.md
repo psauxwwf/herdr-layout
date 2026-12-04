@@ -68,7 +68,8 @@ grid. Switching keeps the current pane first; new panes use the selected
 layout, are added after existing panes, and receive focus. Existing panes keep
 their relative order, although their sizes can change to fit the layout. The
 `close-pane` action also reapplies the layout while keeping the remaining pane
-order, and asks Auto Title to refresh tab names if it is installed. Other
+order, focuses the previous pane (or the next when closing the first), and asks
+Auto Title to refresh tab names if it is installed. Other
 ways of closing a pane do not trigger this action. The selected layout is
 stored per tab and Herdr socket under `${XDG_CACHE_HOME:-~/.cache}/herdr-layout`.
 Unzoom a pane before changing its layout. If a move fails, the plugin attempts

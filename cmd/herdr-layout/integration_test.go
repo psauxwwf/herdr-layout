@@ -304,7 +304,7 @@ command = ["sh", "-c", "touch $HOME/title-refreshed"]
 	checkGeometry(t, "spiral", afterAction)
 	t.Log("new tab defaults to spiral; switching it leaves first tab unchanged")
 	for modeIndex, mode := range []string{"spiral", "columns", "rows", "grid"} {
-		for _, index := range []int{0, 2, 4} {
+		for _, index := range []int{0, 1, 2, 3, 4} {
 			out, err := cli("tab", "create", "--workspace", ctx.WorkspaceID, "--no-focus")
 			if err != nil {
 				t.Fatalf("create close-test tab: %v: %s", err, out)
@@ -337,6 +337,15 @@ command = ["sh", "-c", "touch $HOME/title-refreshed"]
 			beforeOrder := paneOrder(mode, before)
 			closing := beforeOrder[index]
 			want := append(append([]string{}, beforeOrder[:index]...), beforeOrder[index+1:]...)
+			wantFocus := beforeOrder[0]
+			if index > 0 {
+				wantFocus = beforeOrder[index-1]
+			} else {
+				wantFocus = beforeOrder[1]
+			}
+			if err := client.Focus(closing); err != nil {
+				t.Fatal(err)
+			}
 			testCtx.PaneID = closing
 			contextJSON, _ = json.Marshal(testCtx)
 			run("close-pane")
@@ -348,8 +357,48 @@ command = ["sh", "-c", "touch $HOME/title-refreshed"]
 			if got := paneOrder(mode, after); !reflect.DeepEqual(got, want) {
 				t.Fatalf("%s close index %d: got %v, want %v", mode, index, got, want)
 			}
+			if after.Focused != wantFocus {
+				t.Fatalf("%s close index %d: focused %s, want %s", mode, index, after.Focused, wantFocus)
+			}
 		}
-		t.Logf("%s: first, middle and last pane close preserve layout and order", mode)
+		t.Logf("%s: closing each pane preserves layout and focuses its predecessor", mode)
+	}
+	for _, index := range []int{0, 1} {
+		out, err := cli("tab", "create", "--workspace", ctx.WorkspaceID, "--focus")
+		if err != nil {
+			t.Fatalf("create two-pane test tab: %v: %s", err, out)
+		}
+		var tab struct {
+			Result struct {
+				Tab struct {
+					ID string `json:"tab_id"`
+				} `json:"tab"`
+				Pane struct {
+					ID string `json:"pane_id"`
+				} `json:"root_pane"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal(out, &tab); err != nil {
+			t.Fatal(err)
+		}
+		testCtx := layout.Context{PaneID: tab.Result.Pane.ID, TabID: tab.Result.Tab.ID, WorkspaceID: ctx.WorkspaceID, CWD: home}
+		contextJSON, _ = json.Marshal(testCtx)
+		run("new-pane")
+		before, err := client.Layout(testCtx.PaneID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		order := paneOrder("spiral", before)
+		if err := client.Focus(order[index]); err != nil {
+			t.Fatal(err)
+		}
+		testCtx.PaneID = order[index]
+		contextJSON, _ = json.Marshal(testCtx)
+		run("close-pane")
+		after, err := client.Layout(order[1-index])
+		if err != nil || after.Focused != order[1-index] {
+			t.Fatalf("two-pane close index %d: snapshot %+v, error %v", index, after, err)
+		}
 	}
 	deadline = time.Now().Add(10 * time.Second)
 	for {
@@ -385,6 +434,9 @@ command = ["sh", "-c", "touch $HOME/title-refreshed"]
 	}
 	if afterZoom.Zoomed || len(paneRows(afterZoom)) != 1 {
 		t.Fatalf("closing zoomed pane did not restore three-pane grid: %+v", afterZoom)
+	}
+	if afterZoom.Focused != zoomOrder[0] {
+		t.Fatalf("closing zoomed pane focused %s, want %s", afterZoom.Focused, zoomOrder[0])
 	}
 	t.Log("closing a zoomed pane restored the grid")
 	out, err = cli("tab", "create", "--workspace", ctx.WorkspaceID, "--focus")

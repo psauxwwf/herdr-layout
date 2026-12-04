@@ -78,17 +78,30 @@ func run(args []string) error {
 	if args[0] == "close-pane" {
 		ordered := layout.Order(mode, snapshot.Panes)
 		ids := make([]string, 0, len(ordered))
+		closedIndex := -1
 		for _, existing := range ordered {
-			if existing.ID != ctx.PaneID {
+			if existing.ID == ctx.PaneID {
+				closedIndex = len(ids)
+			} else {
 				ids = append(ids, existing.ID)
 			}
+		}
+		if closedIndex < 0 {
+			return errors.New("invoking pane is no longer in the tab")
 		}
 		if err := client.Close(ctx.PaneID); err != nil {
 			return err
 		}
 		defer client.RefreshTitles()
-		if len(ids) < 2 {
+		if len(ids) == 0 {
 			return nil
+		}
+		focus := ids[0]
+		if closedIndex > 0 {
+			focus = ids[closedIndex-1]
+		}
+		if len(ids) == 1 {
+			return client.Focus(focus)
 		}
 		remaining, err := client.Layout(ids[0])
 		if err != nil {
@@ -102,6 +115,9 @@ func run(args []string) error {
 		}
 		if err := layout.ApplyOrdered(client, remaining, ids, mode); err != nil {
 			return fmt.Errorf("pane closed; cannot restore layout: %w", err)
+		}
+		if err := client.Focus(focus); err != nil {
+			return fmt.Errorf("pane closed; cannot focus previous pane: %w", err)
 		}
 		return nil
 	}
