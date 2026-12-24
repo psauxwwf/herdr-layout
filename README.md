@@ -13,10 +13,10 @@ herdr plugin install psauxwwf/herdr-layout
 ```
 
 Herdr checks out the plugin and runs `scripts/install-release.sh`, which
-downloads the pinned `v0.0.4` release, verifies its SHA-256 checksum, and
+downloads the pinned `v1.0.0` release, verifies its SHA-256 checksum, and
 installs the binary into the plugin directory.
 
-The existing `v0.0.4` Git tag points to an installer pinned to `v0.0.3`; install
+The existing `v1.0.0` Git tag points to an installer pinned to `v0.0.4`; install
 from the default branch after the installer changes are published.
 
 If a local copy is already linked, unlink it first with
@@ -94,4 +94,4 @@ publishing a new release, update `version` and `checksum` in
 commit and push those changes. Installation from a Git ref uses the installer
 at that ref; the `v0.0.1` tag contains the old Go build step, `v0.0.2` pins
 the `v0.0.1` binary, `v0.0.3` pins the `v0.0.2` binary, and `v0.0.4` pins
-the `v0.0.3` binary.
+the `v0.0.3` binary. The `v1.0.0` tag pins the `v0.0.4` binary.
