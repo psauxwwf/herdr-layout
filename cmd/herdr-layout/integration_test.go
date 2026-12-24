@@ -126,20 +126,20 @@ func TestIsolatedHerdrLayouts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		previous := paneOrder("spiral", before)
+		previous := paneOrder("grid", before)
 		run("new-pane")
 		snapshot, err := client.Layout(ctx.PaneID)
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := append(previous, snapshot.Focused)
-		if got := paneOrder("spiral", snapshot); !reflect.DeepEqual(got, want) {
-			t.Fatalf("spiral creation %d moved existing panes: before %v, after %v, want %v", i+1, previous, got, want)
+		if got := paneOrder("grid", snapshot); !reflect.DeepEqual(got, want) {
+			t.Fatalf("grid creation %d moved existing panes: before %v, after %v, want %v", i+1, previous, got, want)
 		}
 		ctx.PaneID = snapshot.Focused
 		contextJSON, _ = json.Marshal(ctx)
 	}
-	t.Log("successive spiral splits preserve the first pane while focusing each new pane")
+	t.Log("successive grid splits preserve pane order while focusing each new pane")
 	initial, err := client.Layout(ctx.PaneID)
 	if err != nil || len(initial.Panes) != 4 {
 		t.Fatalf("initial layout: %+v: %v", initial, err)
@@ -149,7 +149,7 @@ func TestIsolatedHerdrLayouts(t *testing.T) {
 		ids[pane.ID] = true
 	}
 	for _, entry := range []struct{ action, mode string }{
-		{"next", "columns"}, {"next", "rows"}, {"next", "grid"},
+		{"next", "spiral"}, {"next", "columns"}, {"next", "rows"}, {"next", "grid"},
 		{"next", "spiral"}, {"previous", "grid"},
 	} {
 		run(entry.action)
@@ -290,20 +290,21 @@ command = ["sh", "-c", "touch $HOME/title-refreshed"]
 	if err != nil || len(secondSnapshot.Panes) != 4 {
 		t.Fatalf("second tab: %+v %v", secondSnapshot, err)
 	}
-	checkGeometry(t, "spiral", secondSnapshot)
+	checkGeometry(t, "grid", secondSnapshot)
 	run("previous")
 	secondSnapshot, err = client.Layout(secondCtx.PaneID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkGeometry(t, "grid", secondSnapshot)
+	checkGeometry(t, "rows", secondSnapshot)
 	afterAction, err = client.Layout(ctx.PaneID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	checkGeometry(t, "spiral", afterAction)
-	t.Log("new tab defaults to spiral; switching it leaves first tab unchanged")
-	for modeIndex, mode := range []string{"spiral", "columns", "rows", "grid"} {
+	t.Log("new tab defaults to grid; switching it leaves first tab unchanged")
+	run("next")
+	for modeIndex, mode := range []string{"grid", "spiral", "columns", "rows"} {
 		for _, index := range []int{0, 1, 2, 3, 4} {
 			out, err := cli("tab", "create", "--workspace", ctx.WorkspaceID, "--no-focus")
 			if err != nil {
@@ -388,7 +389,7 @@ command = ["sh", "-c", "touch $HOME/title-refreshed"]
 		if err != nil {
 			t.Fatal(err)
 		}
-		order := paneOrder("spiral", before)
+		order := paneOrder("grid", before)
 		if err := client.Focus(order[index]); err != nil {
 			t.Fatal(err)
 		}

@@ -63,7 +63,7 @@ description = "close pane and preserve layout"
 Reload with `herdr server reload-config`. To show the layout notification,
 set `[ui.toast] delivery = "herdr"`.
 
-Each tab starts with **spiral** selected. The cycle is spiral, columns, rows,
+Each tab starts with **grid** selected. The cycle is spiral, columns, rows,
 grid. Switching keeps the current pane first; new panes use the selected
 layout, are added after existing panes, and receive focus. Existing panes keep
 their relative order, although their sizes can change to fit the layout. The

@@ -71,10 +71,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	mode := states[ctx.TabID]
-	if mode == "" {
-		mode = layout.Spiral
-	}
+	mode := selectedMode(states, ctx.TabID)
 	if args[0] == "close-pane" {
 		ordered := layout.Order(mode, snapshot.Panes)
 		ids := make([]string, 0, len(ordered))
@@ -167,4 +164,11 @@ func run(args []string) error {
 	}
 	// Layout succeeds even when no UI client is connected to receive the toast.
 	return client.Notify("Layout: " + string(mode))
+}
+
+func selectedMode(states map[string]layout.Mode, tabID string) layout.Mode {
+	if mode := states[tabID]; mode != "" {
+		return mode
+	}
+	return layout.Grid
 }
